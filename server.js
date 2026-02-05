@@ -9,6 +9,9 @@ import mysql from 'mysql2/promise';
 // Initialisation de l'application Express
 const app = express();
 
+// Clé secrète pour signer les tokens JWT
+const SECRET_KEY = "ma_cle_secrete_super_longue_123";
+
 // Middleware pour parser le JSON
 app.use(express.json());
 
@@ -33,48 +36,40 @@ app.get('/', (req, res) => {
 // POST /api/register
 // ========================
 app.post("/api/register", async (req, res) => {
-    const { email, password } = req.body;
+    const { email, password, name } = req.body;
 
     // Vérifier que les champs sont remplis
-    if (!email || !password) {
-        return res.status(400).json({ message: "Email et mot de passe requis" });
+    if (!email || !password || !name) {
+        return res.status(400).json({ message: "Email, Nom et mot de passe requis" });
     }
 
-    // Vérifier si l'utilisateur existe déjà
-    // const existingUser = users.find((u) => u.email === email);
-    // if (existingUser) {
-    //     return res.status(409).json({ message: "Cet email est déjà utilisé" });
-    // }
+    try {
+        const hashedPassword = await bcrypt.hash(password, 10);
 
+        // Tentative d'insertion
+        await connection.execute(
+            `INSERT INTO users (email, password, name) VALUES (?, ?, ?)`,
+            [email, hashedPassword, name]
+        );
 
-    // Hasher le mot de passe avec bcrypt
-    const hashedPassword = await bcrypt.hash(password, 10);
+        // Succès
+        return res.status(201).json({ message: "Utilisateur créé", user: { email: email, name: name } });
 
-    // Requête d'insertion du nouvel utilisateur
-    const insertSql = `
-    INSERT INTO users (email, password, created_at)
-    VALUES (?, ?, NOW())
-`;
+    } catch (error) {
+        // Email déjà existant (contrainte UNIQUE)
+        if (error.code === "ER_DUP_ENTRY") {
+            return res.status(409).json({
+                message: "Cet email est déjà utilisé"
+            });
+        }
 
-    // Exécution de l'insertion
-    const [result] = await connection.execute(insertSql, [
-        email,
-        hashedPassword
-    ]);
-
-    // Vérification de l'insertion
-    if (result.affectedRows !== 1) {
+        // Autre erreur (BDD, serveur, etc.)
         return res.status(500).json({
-            message: "Erreur lors de la création du compte"
+            message: "Erreur serveur"
         });
     }
 
 
-    // Stocker l'utilisateur
-    // const newUser = { id: users.length + 1, email, password: hashedPassword };
-    // users.push(newUser);
-
-    res.status(201).json({ message: "Utilisateur créé", user: { id: newUser.id, email: newUser.email } });
 });
 
 // ========================
@@ -83,29 +78,64 @@ app.post("/api/register", async (req, res) => {
 app.post("/api/login", async (req, res) => {
     const { email, password } = req.body;
 
-    // Chercher l'utilisateur
-    const user = users.find((u) => u.email === email);
-    if (!user) {
-        return res.status(401).json({ message: "Email ou mot de passe incorrect" });
+    // Requête SQL pour le login
+    const sql = `
+    SELECT id, email, password
+    FROM users
+    WHERE email = ?
+    LIMIT 1
+`;
+
+    try {
+        // Exécution de la requête
+        const [rows] = await connection.execute(sql, [email]);
+
+        // Aucun utilisateur trouvé
+        if (rows.length === 0) {
+            return res.status(401).json({
+                message: "Email ou mot de passe incorrect"
+            });
+        }
+
+        // Utilisateur trouvé
+        const user = rows[0];
+
+        // Comparaison du mot de passe (bcrypt)
+        const isPasswordValid = await bcrypt.compare(
+            password,
+            user.password
+        );
+
+        // Mot de passe incorrect
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                message: "Email ou mot de passe incorrect"
+            });
+        }
+
+        if (!user) {
+            return res.status(401).json({ message: "Email ou mot de passe incorrect" });
+        }
+
+        // ==============================
+        // jwt.sign(payload, secretKey, options)
+        // Crée un token JWT signé
+        // ==============================
+        const token = jwt.sign(
+            { id: user.id, email: user.email },  // payload (données dans le token)
+            SECRET_KEY,                            // clé secrète pour signer
+            { expiresIn: "1h" }                    // options : expire dans 1 heure
+        );
+
+        res.json({ message: "Connexion réussie", token });
+
+    } catch (error) {
+        // Erreur serveur / BDD
+        return res.status(500).json({
+            message: "Erreur serveur"
+        });
     }
 
-    // Comparer le mot de passe avec le hash
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
-        return res.status(401).json({ message: "Email ou mot de passe incorrect" });
-    }
-
-    // ==============================
-    // jwt.sign(payload, secretKey, options)
-    // Crée un token JWT signé
-    // ==============================
-    const token = jwt.sign(
-        { id: user.id, email: user.email },  // payload (données dans le token)
-        SECRET_KEY,                            // clé secrète pour signer
-        { expiresIn: "1h" }                    // options : expire dans 1 heure
-    );
-
-    res.json({ message: "Connexion réussie", token });
 });
 // ========================
 // Middleware d'autorisation
