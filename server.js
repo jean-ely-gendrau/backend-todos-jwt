@@ -1,6 +1,8 @@
 // Importation des dépendances
 import express from "express";
 import cors from "cors";
+import bcrypt from "bcrypt"
+import jwt from "jsonwebtoken"
 import "dotenv/config";
 import mysql from 'mysql2/promise';
 
@@ -10,7 +12,6 @@ const app = express();
 // Middleware pour parser le JSON
 app.use(express.json());
 
-// TODO: Exercice 3 - Activer le middleware CORS
 // Utiliser le module cors déjà importé en haut du fichier
 app.use(cors());
 
@@ -40,17 +41,38 @@ app.post("/api/register", async (req, res) => {
     }
 
     // Vérifier si l'utilisateur existe déjà
-    const existingUser = users.find((u) => u.email === email);
-    if (existingUser) {
-        return res.status(409).json({ message: "Cet email est déjà utilisé" });
-    }
+    // const existingUser = users.find((u) => u.email === email);
+    // if (existingUser) {
+    //     return res.status(409).json({ message: "Cet email est déjà utilisé" });
+    // }
+
 
     // Hasher le mot de passe avec bcrypt
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // Requête d'insertion du nouvel utilisateur
+    const insertSql = `
+    INSERT INTO users (email, password, created_at)
+    VALUES (?, ?, NOW())
+`;
+
+    // Exécution de l'insertion
+    const [result] = await connection.execute(insertSql, [
+        email,
+        hashedPassword
+    ]);
+
+    // Vérification de l'insertion
+    if (result.affectedRows !== 1) {
+        return res.status(500).json({
+            message: "Erreur lors de la création du compte"
+        });
+    }
+
+
     // Stocker l'utilisateur
-    const newUser = { id: users.length + 1, email, password: hashedPassword };
-    users.push(newUser);
+    // const newUser = { id: users.length + 1, email, password: hashedPassword };
+    // users.push(newUser);
 
     res.status(201).json({ message: "Utilisateur créé", user: { id: newUser.id, email: newUser.email } });
 });
