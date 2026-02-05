@@ -1,3 +1,7 @@
+-- ═══════════════════════════════════════════════════════════════
+--                    SCHEMA BASE DE DONNÉES
+--                   TODOLIST 
+-- ═══════════════════════════════════════════════════════════════
 CREATE DATABASE IF NOT EXISTS todolist_db charset utf8mb4 collate utf8mb4_general_ci;
 USE todolist_db;
 
@@ -9,14 +13,6 @@ TO 'todo-admin'@'localhost';
 
 FLUSH PRIVILEGES;
 
--- ═══════════════════════════════════════════════════════════════
---                    SCHEMA BASE DE DONNÉES
---                   TODOLIST 
--- ═══════════════════════════════════════════════════════════════
-
--- Création de la base de données
-CREATE DATABASE IF NOT EXISTS todolist_db;
-USE todolist_db;
 
 -- ═══════════════════════════════════════════════════════════════
 -- TABLE TODOS (sans user_id)
