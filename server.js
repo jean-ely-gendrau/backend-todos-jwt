@@ -181,9 +181,9 @@ app.get('/api/todos', async (req, res) => {
 });
 
 // POST /api/todos - Ajoute une nouvelle tâche
-app.post('/api/todos', async (req, res) => {
+app.post('/api/todos', authenticateToken, async (req, res) => {
     try {
-        const sql = 'INSERT INTO `todos`(`text`, `completed`) VALUES (?, ?)';
+        const sql = 'INSERT INTO `todos`(`text`, `completed`, `user_id`) VALUES (?, ?, ?)';
 
         // Validation des paramètres
         if (!req.body.text) {
@@ -195,7 +195,7 @@ app.post('/api/todos', async (req, res) => {
         //     return res.status(400).json({ message: "Le champ 'completed' est requis" });
         // }
 
-        const values = [req.body.text, req.body.completed || false];
+        const values = [req.body.text, req.body.completed || false, req.user.id];
 
         const [result] = await connection.execute(sql, values);
 
@@ -210,9 +210,9 @@ app.post('/api/todos', async (req, res) => {
 });
 
 // PUT /api/todos/:id - Modifier une tâche existante
-app.put('/api/todos/:id', async (req, res) => {
+app.put('/api/todos/:id', authenticateToken, async (req, res) => {
     try {
-        const sql = 'UPDATE `todos` SET `text` = ?, `completed` = ? WHERE `id` = ?';
+        const sql = 'UPDATE `todos` SET `text` = ?, `completed` = ? WHERE `id` = ? and `user_id` = ?';
 
         if (!req.body.text) {
             return res.status(400).json({ message: "Le champ 'text' est requis" });
@@ -222,7 +222,7 @@ app.put('/api/todos/:id', async (req, res) => {
             return res.status(400).json({ message: "Le champ 'completed' est requis" });
         }
 
-        const values = [req.body.text, req.body.completed, req.params.id];
+        const values = [req.body.text, req.body.completed, req.params.id, req.user.id];
 
         const [result] = await connection.execute(sql, values);
 
@@ -241,11 +241,11 @@ app.put('/api/todos/:id', async (req, res) => {
 });
 
 // DELETE /api/todos/:id - Supprimer une tâche par son ID
-app.delete('/api/todos/:id', async (req, res) => {
+app.delete('/api/todos/:id', authenticateToken, async (req, res) => {
     try {
-        const sql = 'DELETE FROM `todos` WHERE `id` = ?';
+        const sql = 'DELETE FROM `todos` WHERE `id` = ? AND `user_id` = ?';
 
-        const [result] = await connection.execute(sql, [req.params.id]);
+        const [result] = await connection.execute(sql, [req.params.id, req.user.id]);
 
         if (result.affectedRows === 0) {
             return res.status(404).json({ message: "Tâche non trouvée" });
